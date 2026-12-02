@@ -35,9 +35,11 @@ export const PreviewScreen = () => {
   // 새로고침 등으로 작성 내용이 사라졌으면 미리볼 게 없으니 작성 화면으로
   const hasContent = cards.length > 0 && cards.every(isHeartCardWritten);
   const giftCount = gift.isComplete ? gift.cards.length : 0;
+  const incompleteGift = gift.hasContent && !gift.isComplete;
   useEffect(() => {
     if (!hasContent) router.replace(ROUTES.write);
-  }, [hasContent, router]);
+    else if (incompleteGift) router.replace(ROUTES.writeGift);
+  }, [hasContent, incompleteGift, router]);
 
   const handleSend = async () => {
     if (sending.current) return;
@@ -49,7 +51,7 @@ export const PreviewScreen = () => {
     finally { sending.current = false; if (mounted.current) setIsSending(false); }
   };
 
-  if (!hasContent) return null;
+  if (!hasContent || incompleteGift) return null;
 
   return (
     <div className="flex flex-1 flex-col bg-cream">
@@ -78,8 +80,10 @@ export const PreviewScreen = () => {
           </div>
         ))}
       </section>
+      {gift.isComplete && gift.reason.trim() && <section aria-label="선물 선정 이유" className="mx-[24px] mt-[24px] rounded-control border border-gray-m-100 bg-white p-[16px]"><h2 className="text-14 font-semibold">선정 이유</h2><p className="mt-[8px] text-14 leading-[1.7] break-words whitespace-pre-wrap">{gift.reason}</p></section>}
 
-      <div className="mt-auto flex justify-center pt-[40px] pb-[calc(73px+env(safe-area-inset-bottom,0px))]">
+      <div className="mt-auto flex flex-col items-center gap-[16px] pt-[40px] pb-[calc(73px+env(safe-area-inset-bottom,0px))]">
+        {gift.hasContent && <button type="button" disabled={isSending} onClick={() => router.push(ROUTES.writeGift)} className="min-h-[44px] text-14 underline disabled:opacity-40">선물카드 수정</button>}
         <Button variant="primary" fullWidth={false} disabled={isSending} onClick={() => setIsConfirmOpen(true)} className="w-[170px]">
           {isSending ? '전송 중...' : '전송하기'}
         </Button>
