@@ -3,7 +3,7 @@
 import { createContext, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { createGiftDraft, giftDraftReducer, isGiftCardWritten, MIN_GIFT_CARDS } from '@/lib/giftDraft';
+import { createGiftDraft, giftDraftReducer, isGiftCardWritten, MIN_GIFT_CARDS, validateGiftDraft } from '@/lib/giftDraft';
 import type { GiftStroke } from '@/lib/giftDraft';
 
 export type GiftPhoto = { file: File; url: string };
@@ -37,6 +37,8 @@ const useGiftDraftValue = () => {
 
   const add = useCallback(() => { dispatch({ type: 'add', id: `gift-${idCounter.current++}` }); }, []);
   const select = useCallback((index: number) => dispatch({ type: 'select', index }), []);
+  const setName = useCallback((id: string, value: string) => dispatch({ type: 'name', id, value }), []);
+  const setReason = useCallback((value: string) => dispatch({ type: 'reason', value }), []);
   const appendStroke = useCallback((id: string, stroke: GiftStroke) => dispatch({ type: 'stroke', id, stroke }), []);
   const undo = useCallback((id: string) => dispatch({ type: 'undo', id }), []);
   const clear = useCallback((id: string) => dispatch({ type: 'clear', id }), []);
@@ -53,11 +55,13 @@ const useGiftDraftValue = () => {
   }, []);
 
   const writtenCount = state.cards.filter(card => isGiftCardWritten(card, Boolean(photos[card.id]))).length;
+  const hasContent = writtenCount > 0 || state.cards.some(card => card.name.length > 0) || state.reason.length > 0;
+  const isComplete = validateGiftDraft(state, id => Boolean(photos[id])) === null;
   return useMemo(() => ({
     ...state, photos, currentCard: state.cards[state.index]!, writtenCount,
-    hasContent: writtenCount > 0, isComplete: writtenCount === state.cards.length,
-    setPhoto, removePhoto, add, select, appendStroke, undo, clear, remove, reset,
-  }), [state, photos, writtenCount, setPhoto, removePhoto, add, select, appendStroke, undo, clear, remove, reset]);
+    hasContent, isComplete,
+    setPhoto, removePhoto, add, select, setName, setReason, appendStroke, undo, clear, remove, reset,
+  }), [state, photos, writtenCount, hasContent, isComplete, setPhoto, removePhoto, add, select, setName, setReason, appendStroke, undo, clear, remove, reset]);
 };
 
 export const GiftDraftContext = createContext<ReturnType<typeof useGiftDraftValue> | null>(null);

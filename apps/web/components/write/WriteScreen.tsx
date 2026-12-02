@@ -14,6 +14,7 @@ import { Popup } from '@/components/ui/Popup';
 import { useWriteDraft } from '@/hooks/write/useWriteDraft';
 import { useGiftDraft } from '@/hooks/write/useGiftDraft';
 import { ROUTES } from '@/lib/routes';
+import { validateGiftDraft } from '@/lib/giftDraft';
 
 type PopupState = 'giftCardMissing' | 'emptyCard' | 'incompleteGift' | null;
 
@@ -28,6 +29,7 @@ export const WriteScreen = () => {
   const { cards, currentIndex, goTo } = useWriteDraft();
   const gift = useGiftDraft();
   const [popup, setPopup] = useState<PopupState>(null);
+  const giftIssue = validateGiftDraft(gift, id => Boolean(gift.photos[id]));
 
   const handleSend = () => {
     const emptyIndex = cards.findIndex((card) => !isHeartCardWritten(card));
@@ -37,13 +39,15 @@ export const WriteScreen = () => {
       return;
     }
     if (gift.hasContent) {
+      if (!gift.isComplete) { setPopup('incompleteGift'); return; }
       router.push(ROUTES.writePreview);
       return;
     }
-    setPopup(gift.hasContent ? 'incompleteGift' : 'giftCardMissing');
+    setPopup('giftCardMissing');
   };
 
   const goToGiftCard = () => {
+    if (gift.hasContent && giftIssue?.index != null) gift.select(giftIssue.index);
     setPopup(null);
     router.push(ROUTES.writeGift);
   };
@@ -103,8 +107,8 @@ export const WriteScreen = () => {
       />
       <Popup
         isOpen={popup === 'incompleteGift'}
-        title="아직 비어 있는 선물카드가 있어요"
-        description="작성 중인 선물카드를 마저 채워 주세요."
+        title="선물카드를 확인해 주세요"
+        description={giftIssue?.message ?? '작성 중인 선물카드를 마저 채워 주세요.'}
         showCancel={false}
         confirmLabel="선물카드 쓰기"
         onCancel={() => setPopup(null)}

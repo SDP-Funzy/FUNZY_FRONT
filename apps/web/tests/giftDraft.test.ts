@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { createGiftDraft, giftDraftReducer, isGiftCardWritten, normalizeGiftPoint } from '../lib/giftDraft';
+import { createGiftDraft, giftDraftReducer, isGiftCardWritten, normalizeGiftPoint, validateGiftDraft } from '../lib/giftDraft';
 import type { GiftStroke } from '../lib/giftDraft';
 import { giftCanvasHasInk, renderGiftStrokes } from '../lib/giftDrawing';
 import { MAX_GIFT_PHOTO_BYTES, prepareGiftPhoto } from '../lib/giftPhoto';
@@ -99,4 +99,59 @@ test('비사진·지원하지 않는 사진과 5MB 초과 파일은 URL을 만�
   await assert.rejects(prepareGiftPhoto(new File(['text'], 'text.txt', { type: 'text/plain' })), /사진/);
   await assert.rejects(prepareGiftPhoto(new File(['svg'], 'image.svg', { type: 'image/svg+xml' })), /사진/);
   await assert.rejects(prepareGiftPhoto(new File([new Uint8Array(MAX_GIFT_PHOTO_BYTES + 1)], 'large.png', { type: 'image/png' })), /5MB/);
+});
+
+test('선물 이름은 후보별로 유지하고 후보 추가·삭제 후에도 선정 이유를 보존한다', () => {
+  let state = createGiftDraft();
+  state = giftDraftReducer(state, { type: 'name', id: 'gift-0', value: '우산' });
+  state = giftDraftReducer(state, { type: 'name', id: 'gift-1', value: '책' });
+  state = giftDraftReducer(state, { type: 'reason', value: '네가 좋아할 것 같아서' });
+  state = giftDraftReducer(state, { type: 'add', id: 'gift-2' });
+  assert.deepEqual(state.cards.map(card => card.name), ['우산', '책', '']);
+  state = giftDraftReducer(state, { type: 'remove', id: 'gift-0' });
+  assert.deepEqual(state.cards.map(card => card.name), ['책', '']);
+  assert.equal(state.reason, '네가 좋아할 것 같아서');
+});
+
+test('이름만으로는 완료되지 않으며 그림 또는 사진과 이름을 모두 검사한다', () => {
+  let state = createGiftDraft();
+  state = giftDraftReducer(state, { type: 'name', id: 'gift-0', value: '우산' });
+  assert.equal(validateGiftDraft(state, () => false)?.field, 'artwork');
+  assert.equal(validateGiftDraft(state, () => true)?.index, 1);
+  assert.equal(validateGiftDraft(state, () => true)?.field, 'name');
+  state = giftDraftReducer(state, { type: 'name', id: 'gift-1', value: '책' });
+  state = giftDraftReducer(state, { type: 'stroke', id: 'gift-0', stroke: pen });
+  assert.equal(validateGiftDraft(state, id => id === 'gift-1'), null);
+  state = giftDraftReducer(state, { type: 'stroke', id: 'gift-0', stroke: erase });
+  assert.equal(validateGiftDraft(state, id => id === 'gift-1')?.field, 'artwork');
+});
+
+test('선물 이름은 공백만 허용하지 않고 공백을 포함해 20자로 제한한다', () => {
+  let state = createGiftDraft();
+  state = giftDraftReducer(state, { type: 'name', id: 'gift-1', value: '책' });
+  state = giftDraftReducer(state, { type: 'name', id: 'gift-0', value: '   ' });
+  assert.equal(validateGiftDraft(state, () => true)?.field, 'name');
+  state = giftDraftReducer(state, { type: 'name', id: 'gift-0', value: '가 '.repeat(10) });
+  assert.equal(validateGiftDraft(state, () => true), null);
+  state = giftDraftReducer(state, { type: 'name', id: 'gift-0', value: '가 '.repeat(10) + '나' });
+  assert.equal(validateGiftDraft(state, () => true)?.field, 'name');
+});
+
+test('선정 이유는 선택이며 공백 포함 150자는 허용하고 초과는 거부한다', () => {
+  let state = createGiftDraft();
+  for (const card of state.cards) state = giftDraftReducer(state, { type: 'name', id: card.id, value: '선물' });
+  assert.equal(validateGiftDraft(state, () => true), null);
+  state = giftDraftReducer(state, { type: 'reason', value: '가 '.repeat(75) });
+  assert.equal(validateGiftDraft(state, () => true), null);
+  state = giftDraftReducer(state, { type: 'reason', value: state.reason + '나' });
+  assert.equal(validateGiftDraft(state, () => true)?.field, 'reason');
+});
+
+test('초기화하면 이름·선정 이유와 그림을 함께 지우고 후보 2개로 되돌린다', () => {
+  let state = giftDraftReducer(createGiftDraft(), { type: 'name', id: 'gift-0', value: '우산' });
+  state = giftDraftReducer(state, { type: 'reason', value: '비 오는 날 생각나서' });
+  state = giftDraftReducer(state, { type: 'stroke', id: 'gift-0', stroke: pen });
+  const reset = giftDraftReducer(state, { type: 'reset' });
+  assert.equal(reset.reason, ''); assert.equal(reset.cards.length, 2);
+  assert.ok(reset.cards.every(card => card.name === '' && card.strokes.length === 0));
 });
